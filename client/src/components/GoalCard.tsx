@@ -94,7 +94,9 @@ export default function GoalCard({
                 placeholder="Amount"
                 value={dailyInput}
                 onChange={(e) => onDailyInputChange(e.target.value)}
-                className={`pl-9 ${colors.secondaryBg} border ${colors.primaryBorder} ${colors.primaryText} placeholder:${colors.tertiaryText}`}
+                min="0.01"
+                step="0.01"
+                className={`pl-9 ${colors.secondaryBg} border ${colors.primaryBorder} ${colors.primaryText} placeholder:text-gray-500`}
                 data-testid={`input-contribution-${goal.id}`}
               />
             </div>

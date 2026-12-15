@@ -15,6 +15,18 @@ interface SavingsHistory {
   goalId: number;
 }
 
+const money = (value: number) => Math.round(value * 100) / 100;
+const localDateKey = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+function isThemeKey(value: unknown): value is ThemeKey {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(THEME_CONFIG, value);
+}
+
 export default function Home() {
   const [theme, setTheme] = useState<ThemeKey>('spooky');
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -37,11 +49,35 @@ export default function Home() {
     try {
       const savedData = localStorage.getItem('savings-tracker-data');
       if (savedData) {
-        const data = JSON.parse(savedData);
-        setGoals(data.goals || []);
-        setExpenses(data.expenses || []);
-        setSavingsHistory(data.savingsHistory || []);
-        setTheme(data.theme || 'spooky');
+        const data: unknown = JSON.parse(savedData);
+        if (data && typeof data === 'object') {
+          const record = data as Record<string, unknown>;
+          const validGoals = Array.isArray(record.goals) ? record.goals.filter((goal): goal is Goal => {
+            if (!goal || typeof goal !== 'object') return false;
+            const item = goal as Record<string, unknown>;
+            return Number.isFinite(item.id) && typeof item.name === 'string' && item.name.trim().length > 0 &&
+              Number.isFinite(item.price) && Number(item.price) > 0 && Number.isSafeInteger(Math.round(Number(item.price) * 100)) &&
+              Number.isSafeInteger(item.duration) && Number(item.duration) > 0 && Number.isFinite(item.saved) && Number(item.saved) >= 0 &&
+              Number.isSafeInteger(Math.round(Number(item.saved) * 100));
+          }).map(goal => ({ ...goal, saved: money(Math.min(goal.saved, goal.price)) })) : [];
+          const validExpenses = Array.isArray(record.expenses) ? record.expenses.filter((expense): expense is Expense => {
+            if (!expense || typeof expense !== 'object') return false;
+            const item = expense as Record<string, unknown>;
+            return Number.isFinite(item.id) && typeof item.name === 'string' && item.name.trim().length > 0 &&
+              Number.isFinite(item.amount) && Number(item.amount) > 0 && Number.isSafeInteger(Math.round(Number(item.amount) * 100)) &&
+              typeof item.date === 'string' && Number.isFinite(Date.parse(item.date));
+          }).map(expense => ({ ...expense, amount: money(expense.amount) })) : [];
+          const validHistory = Array.isArray(record.savingsHistory) ? record.savingsHistory.filter((entry): entry is SavingsHistory => {
+            if (!entry || typeof entry !== 'object') return false;
+            const item = entry as Record<string, unknown>;
+            return typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isFinite(item.amount) &&
+              Number(item.amount) > 0 && Number.isSafeInteger(Math.round(Number(item.amount) * 100)) && Number.isFinite(item.goalId);
+          }).map(entry => ({ ...entry, amount: money(entry.amount) })) : [];
+          setGoals(validGoals);
+          setExpenses(validExpenses);
+          setSavingsHistory(validHistory);
+          if (isThemeKey(record.theme)) setTheme(record.theme);
+        }
       }
     } catch (error) {
       console.error('Error loading data:', error);
@@ -76,11 +112,11 @@ export default function Home() {
 
   const handleAddGoal = (name: string, price: number, duration: number, savedAmount: number) => {
     const newGoal: Goal = {
-      id: Date.now(),
+      id: Date.now() + Math.random(),
       name,
-      price,
+      price: money(price),
       duration,
-      saved: savedAmount,
+      saved: money(Math.min(savedAmount, price)),
     };
     const newGoals = [...goals, newGoal];
     setGoals(newGoals);
@@ -96,19 +132,21 @@ export default function Home() {
   };
 
   const handleLogContribution = (goalId: number) => {
-    const amount = parseFloat(dailyInputs[goalId] || '0');
-    if (amount <= 0) return;
+    const requested = Number(dailyInputs[goalId] || '0');
+    if (!Number.isFinite(requested) || requested <= 0) return;
 
     const goal = goals.find(g => g.id === goalId);
     if (!goal) return;
 
-    const newSaved = Math.min(goal.saved + amount, goal.price);
+    const amount = money(Math.min(money(requested), money(goal.price - goal.saved)));
+    if (amount <= 0) return;
+    const newSaved = money(Math.min(goal.saved + amount, goal.price));
     const newGoals = goals.map(g => 
       g.id === goalId ? { ...g, saved: newSaved } : g
     );
     setGoals(newGoals);
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDateKey(new Date());
     const newHistory = [...savingsHistory, { date: today, amount, goalId }];
     setSavingsHistory(newHistory);
 
@@ -124,9 +162,9 @@ export default function Home() {
 
   const handleAddExpense = (name: string, amount: number) => {
     const newExpense: Expense = {
-      id: Date.now(),
+      id: Date.now() + Math.random(),
       name,
-      amount,
+      amount: money(amount),
       date: new Date().toISOString(),
     };
     const newExpenses = [...expenses, newExpense];
@@ -157,7 +195,7 @@ export default function Home() {
     const activities: Record<string, { saved: number; spent: number }> = {};
     
     expenses.forEach(exp => {
-      const dateKey = exp.date.split('T')[0];
+      const dateKey = localDateKey(new Date(exp.date));
       activities[dateKey] = activities[dateKey] || { saved: 0, spent: 0 };
       activities[dateKey].spent += exp.amount;
     });

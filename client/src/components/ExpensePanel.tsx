@@ -31,14 +31,17 @@ export default function ExpensePanel({
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
+  const [error, setError] = useState('');
 
   const handleSubmit = () => {
-    if (name && amount && parseFloat(amount) > 0) {
-      onAddExpense(name, parseFloat(amount));
-      setName('');
-      setAmount('');
-      setShowForm(false);
-    }
+    const value = Number(amount);
+    if (!name.trim()) return setError('Enter a name for this expense.');
+    if (!Number.isFinite(value) || value <= 0 || Math.round(value * 100) < 1 || !Number.isSafeInteger(Math.round(value * 100))) return setError('Enter a valid amount greater than $0.');
+    onAddExpense(name.trim(), Math.round(value * 100) / 100);
+    setName('');
+    setAmount('');
+    setError('');
+    setShowForm(false);
   };
 
   return (
@@ -96,12 +99,15 @@ export default function ExpensePanel({
               />
               <Input
                 type="number"
+                min="0.01"
+                step="0.01"
                 placeholder="Amount ($)"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className="bg-black/30 border-red-500/30 text-white placeholder:text-gray-500"
                 data-testid="input-expense-amount"
               />
+              {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
               <Button
                 onClick={handleSubmit}
                 className="w-full bg-red-600 hover:bg-red-500 text-white"

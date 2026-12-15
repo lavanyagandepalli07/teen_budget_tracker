@@ -49,12 +49,24 @@ app.use((req, res, next) => {
 (async () => {
   const server = await registerRoutes(app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+  app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
 
-    res.status(status).json({ message });
-    throw err;
+    const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600
+      ? err.status
+      : Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+        ? err.statusCode
+        : 500;
+
+    if (status >= 500) {
+      console.error(err);
+    }
+
+    res.status(status).json({
+      message: status >= 500 ? "Internal Server Error" : (err.message || "Request failed"),
+    });
   });
 
   // importantly only setup vite in development and after
@@ -74,7 +86,6 @@ app.use((req, res, next) => {
   server.listen({
     port,
     host: "0.0.0.0",
-    reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
   });
